@@ -11,6 +11,7 @@ init:
 	mkdir -p $(CONFIG_PATH)
 
 # Generate the CA, server, and client certificates, then move them to CONFIG_PATH.
+gencert: private export PATH := $(GO_BIN):$(PATH)
 gencert: init
 	cfssl gencert -initca test/ca-csr.json | cfssljson -bare ca
 	cfssl gencert \
