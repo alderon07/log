@@ -10,7 +10,7 @@ CONFIG_PATH ?= $(HOME)/.proglog
 init:
 	mkdir -p $(CONFIG_PATH)
 
-# Generate the CA and server certificates, then move them to CONFIG_PATH.
+# Generate the CA, server, and client certificates, then move them to CONFIG_PATH.
 gencert: init
 	cfssl gencert -initca test/ca-csr.json | cfssljson -bare ca
 	cfssl gencert \
@@ -19,6 +19,12 @@ gencert: init
 		-config=test/ca-config.json \
 		-profile=server \
 		test/server-csr.json | cfssljson -bare server
+	cfssl gencert \
+		-ca=ca.pem \
+		-ca-key=ca-key.pem \
+		-config=test/ca-config.json \
+		-profile=client \
+		test/client-csr.json | cfssljson -bare client
 	mv *.pem *.csr $(CONFIG_PATH)
 
 # Generate Go and gRPC code next to the input proto files.
