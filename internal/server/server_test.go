@@ -62,10 +62,10 @@ func setupTest(t *testing.T, fn func(*Config)) (api.LogClient, *Config, func()) 
 	require.NoError(t, err)
 	serverCreds := credentials.NewTLS(serverTLSConfig)
 
-	// Store the test log in a temporary directory.
 	dir, err := os.MkdirTemp("", "server-test")
 	require.NoError(t, err)
 
+	// Store the test log in a temporary directory.
 	clog, err := log.NewLog(dir, log.Config{})
 	require.NoError(t, err)
 
@@ -88,9 +88,10 @@ func setupTest(t *testing.T, fn func(*Config)) (api.LogClient, *Config, func()) 
 
 	teardown := func() {
 		// Stop makes Serve return, which ends its goroutine.
-		server.Stop()
 		cc.Close()
+		server.Stop()
 		l.Close()
+		clog.Remove()
 	}
 
 	return client, cfg, teardown
