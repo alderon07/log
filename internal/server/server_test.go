@@ -7,10 +7,11 @@ import (
 	"testing"
 
 	api "github.com/alderon07/log/api/v1"
+	"github.com/alderon07/log/internal/config"
 	"github.com/alderon07/log/internal/log"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
 )
 
@@ -32,18 +33,34 @@ func TestServer(t *testing.T) {
 
 // setupTest starts a log server for a test and returns its client, config, and
 // a teardown function. fn optionally modifies the config before the server starts.
-func setupTest(t *testing.T, fn func(*Config)) (client api.LogClient, config *Config, teardown func()) {
+func setupTest(t *testing.T, fn func(*Config)) (api.LogClient, *Config, func()) {
 	// Mark this as a test helper so failures are reported at the caller.
 	t.Helper()
 
-	// Let the OS choose an available port for the test server.
-	l, err := net.Listen("tcp", ":0")
+	// Let the OS choose a port on the loopback address in the certificate.
+	l, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	clientOptions := []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}
 
-	// Connect the test client to the listener using insecure local credentials.
-	cc, err := grpc.NewClient(l.Addr().String(), clientOptions...)
+	clientTLSConfig, err := config.SetupTLSConfig(config.TLSConfig{
+		CAFile: config.CAFile,
+	})
 	require.NoError(t, err)
+	clientCreds := credentials.NewTLS(clientTLSConfig)
+	
+	cc, err := grpc.NewClient(l.Addr().String(), grpc.WithTransportCredentials(clientCreds))
+	require.NoError(t, err)
+
+	// Return a client stub and cleanup for resources created by this helper.
+	client := api.NewLogClient(cc)
+
+	serverTLSConfig, err := config.SetupTLSConfig(config.TLSConfig{
+		CertFile: config.ServerCertFile,
+		KeyFile:  config.ServerKeyFile,
+		CAFile: config.CAFile,
+		ServerAddress: l.Addr().String(),
+	})
+	require.NoError(t, err)
+	serverCreds := credentials.NewTLS(serverTLSConfig)
 
 	// Store the test log in a temporary directory.
 	dir, err := os.MkdirTemp("", "server-test")
@@ -60,7 +77,7 @@ func setupTest(t *testing.T, fn func(*Config)) (client api.LogClient, config *Co
 		fn(cfg)
 	}
 
-	server, err := NewGRPCServer(cfg)
+	server, err := NewGRPCServer(cfg, grpc.Creds(serverCreds))
 	require.NoError(t, err)
 
 	// The go keyword runs Serve in the background; it keeps handling requests
@@ -69,21 +86,17 @@ func setupTest(t *testing.T, fn func(*Config)) (client api.LogClient, config *Co
 		server.Serve(l)
 	}()
 
-	// Return a client stub and cleanup for resources created by this helper.
-	client = api.NewLogClient(cc)
-	
-	teardown = func() {
+	teardown := func() {
 		// Stop makes Serve return, which ends its goroutine.
 		server.Stop()
 		cc.Close()
 		l.Close()
-		clog.Remove()
 	}
 
 	return client, cfg, teardown
 }
 
-func testProduceConsume(t *testing.T, client api.LogClient, config *Config){
+func testProduceConsume(t *testing.T, client api.LogClient, config *Config) {
 	ctx := context.Background()
 
 	want := &api.Record{
@@ -104,14 +117,14 @@ func testProduceConsume(t *testing.T, client api.LogClient, config *Config){
 	require.Equal(t, want.Offset, consume.Record.Offset)
 }
 
-func testProduceConsumeStream(t *testing.T, client api.LogClient, config *Config){
+func testProduceConsumeStream(t *testing.T, client api.LogClient, config *Config) {
 	ctx := context.Background()
 
 	records := []*api.Record{{
-		Value: []byte("first message"),
+		Value:  []byte("first message"),
 		Offset: 0,
-	},{
-		Value: []byte("second message"),
+	}, {
+		Value:  []byte("second message"),
 		Offset: 1,
 	}}
 
@@ -128,7 +141,7 @@ func testProduceConsumeStream(t *testing.T, client api.LogClient, config *Config
 			res, err := stream.Recv()
 			require.NoError(t, err)
 
-			if res.Offset != uint64(offset){
+			if res.Offset != uint64(offset) {
 				t.Fatalf("got offset:  %d, want: %d", res.Offset, offset)
 			}
 		}
@@ -142,14 +155,14 @@ func testProduceConsumeStream(t *testing.T, client api.LogClient, config *Config
 			res, err := stream.Recv()
 			require.NoError(t, err)
 			require.Equal(t, res.Record, &api.Record{
-				Value: record.Value,
+				Value:  record.Value,
 				Offset: uint64(i),
 			})
 		}
 	}
 }
 
-func testConsumePastBoundary(t *testing.T, client api.LogClient, config *Config){
+func testConsumePastBoundary(t *testing.T, client api.LogClient, config *Config) {
 	ctx := context.Background()
 
 	produce, err := client.Produce(ctx, &api.ProduceRequest{

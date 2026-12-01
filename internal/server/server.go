@@ -19,8 +19,8 @@ type Config struct {
 
 var _ api.LogServer = (*grpcLogService)(nil)
 
-func NewGRPCServer(config *Config) (*grpc.Server, error) {
-	gsrv := grpc.NewServer()
+func NewGRPCServer(config *Config, opts ...grpc.ServerOption) (*grpc.Server, error) {
+	gsrv := grpc.NewServer(opts...)
 	logService, err := newGrpcLogService(config)
 	if err != nil {
 		return nil, err

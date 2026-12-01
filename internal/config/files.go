@@ -8,7 +8,9 @@ import (
 var (
 	CAFile = configFile("ca.pem")
 	ServerCertFile = configFile("server.pem")
-	ServerKeyFile = configFile("server.key.pem")
+	ServerKeyFile = configFile("server-key.pem")
+	ClientCertFile = configFile("client.pem")
+	ClientKeyFile = configFile("client-key.pem")
 )
 
 // configFile returns a path under CONFIG_DIR, or under ~/.proglog by default.
