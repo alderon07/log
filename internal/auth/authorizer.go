@@ -15,3 +15,7 @@ func New(model, policy string) *Authorizer {
 	}
 }
 
+type Authorizer struct {
+	enforcer *casbin.Enforcer
+}
+
