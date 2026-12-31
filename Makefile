@@ -1,10 +1,11 @@
 GO_BIN ?= $(shell go env GOPATH)/bin
 PROTOC_GEN_GO_GRPC_VERSION ?= v1.6.2
+CFSSL_VERSION ?= v1.6.5
 
 # Directory for generated CA and server certificate files.
 CONFIG_PATH ?= $(HOME)/.proglog
 
-.PHONY: init gencert compile install-protoc-gen-go-grpc test
+.PHONY: init gencert compile install-cfssl install-protoc-gen-go-grpc test
 
 # Ensure the certificate output directory exists.
 init:
@@ -12,7 +13,7 @@ init:
 
 # Generate the CA, server, and client certificates, then move them to CONFIG_PATH.
 gencert: private export PATH := $(GO_BIN):$(PATH)
-gencert: init
+gencert: init install-cfssl
 	cfssl gencert -initca test/ca-csr.json | cfssljson -bare ca
 	cfssl gencert \
 		-ca=ca.pem \
@@ -27,6 +28,10 @@ gencert: init
 		-profile=client \
 		test/client-csr.json | cfssljson -bare client
 	mv *.pem *.csr $(CONFIG_PATH)
+
+install-cfssl:
+	GOBIN="$(GO_BIN)" go install github.com/cloudflare/cfssl/cmd/cfssl@$(CFSSL_VERSION)
+	GOBIN="$(GO_BIN)" go install github.com/cloudflare/cfssl/cmd/cfssljson@$(CFSSL_VERSION)
 
 # Generate Go and gRPC code next to the input proto files.
 # source_relative preserves each proto's relative directory; "." is the import root.

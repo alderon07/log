@@ -47,6 +47,7 @@ func setupTest(t *testing.T, fn func(*Config)) (api.LogClient, *Config, func()) 
 		KeyFile:  config.ClientKeyFile,
 	})
 	require.NoError(t, err)
+
 	clientCreds := credentials.NewTLS(clientTLSConfig)
 
 	cc, err := grpc.NewClient(l.Addr().String(), grpc.WithTransportCredentials(clientCreds))
